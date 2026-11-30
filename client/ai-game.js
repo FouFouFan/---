@@ -3,12 +3,12 @@
 // 双环境：Node require（纯函数可测）+ 浏览器 window.Gomoku.AiGame。
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
-    module.exports = factory(require('./ai.js'));
+    module.exports = factory(require('./ai.js'), require('./move-renderer.js'));
   } else {
     root.Gomoku = root.Gomoku || {};
-    root.Gomoku.AiGame = factory(root.Gomoku.AI);
+    root.Gomoku.AiGame = factory(root.Gomoku.AI, root.Gomoku.MoveRenderer);
   }
-})(typeof self !== 'undefined' ? self : this, function (AI) {
+})(typeof self !== 'undefined' ? self : this, function (AI, MoveRenderer) {
   'use strict';
 
   var THINK_MIN = 300;
@@ -44,6 +44,9 @@
     var playSound = deps.playSound || function () {};
     var unlockAudio = deps.unlockAudio || function () {};
     var statsStore = deps.statsStore || (typeof window !== 'undefined' ? window.Gomoku.StatsStore : null);
+    // 落子视觉层（T5-1）：与 PvP 共用同一套落子标记、动画、音效与输入锁
+    var moveRenderer =
+      deps.moveRenderer || MoveRenderer.create({ boardView: boardView, playSound: playSound });
 
     var state = null;
     var tickTimer = null;
@@ -80,9 +83,7 @@
 
       // AI-06：AI 回合与思考期间锁定输入；仅人类回合可落子与悬停
       var humanTurn = !state.finished && !state.thinking && state.turn === state.humanColor;
-      boardView.setInteractive(humanTurn);
-      boardView.setHoverEnabled(humanTurn);
-      boardView.setHoverColor(state.humanColor);
+      moveRenderer.setInput(humanTurn, state.humanColor);
     }
 
     /** 终局记账：仅调用一次，StatsStore 再按对局 ID 去重（AI-10 / STAT-02） */
@@ -135,10 +136,7 @@
 
     /** 检查终局；未结束则交换回合 */
     function afterMove(row, col, color) {
-      boardView.setLastMove({ row: row, col: col });
-      boardView.animateMove(row, col, color);
-      playSound(color);
-      boardView.render();
+      moveRenderer.apply(row, col, color);
 
       if (AI.hasFive(state.board, row, col, color)) {
         finish(color, 'win');
@@ -210,7 +208,7 @@
       };
 
       boardView.setBoard(state.board);
-      boardView.reset();
+      moveRenderer.reset();
       boardView.onMove(onHumanMove);
       els.matchOverlay.hidden = true;
       els.resultOverlay.hidden = true;

@@ -46,6 +46,12 @@ window.Gomoku.boardView = boardView;
 window.Gomoku.playDropSound = playDropSound;
 window.Gomoku.ensureAudioCtx = ensureAudioCtx;
 
+// 落子视觉层（T5-1 / NFR-08）：PvP 与 AI 共用同一套落子标记、动画、音效与输入锁
+const moveRenderer = window.Gomoku.MoveRenderer.create({
+  boardView,
+  playSound: playDropSound,
+});
+
 const LEAVE_CONFIRM_TEXT = '离开将结束当前对局，退出将断开连接并判负。确定继续吗？';
 const reduceMotionMedia = window.matchMedia('(prefers-reduced-motion: reduce)');
 const soundToggleEl = document.getElementById('sound-toggle');
@@ -109,9 +115,7 @@ function handleMoveIntent(cellPoint) {
   ensureAudioCtx(); // 首次用户交互时解锁音频
 
   board[row][col] = myColor;
-  boardView.setLastMove({ row, col });
-  boardView.animateMove(row, col, myColor);
-  playDropSound(myColor);
+  moveRenderer.apply(row, col, myColor);
 
   pendingMove = { row, col };
   currentTurn = null; // 等待服务端 turn_start，避免同回合重复落子
@@ -235,9 +239,7 @@ function stopCountdown() {
 /** 棋盘交互只在己方回合开启（含悬停预览） */
 function syncBoardInteraction() {
   const myTurn = inGame && !gameFinished && currentTurn === myColor;
-  boardView.setInteractive(myTurn);
-  boardView.setHoverEnabled(myTurn);
-  boardView.setHoverColor(myColor);
+  moveRenderer.setInput(myTurn, myColor);
 }
 
 /** 更新回合提示文字 */
@@ -380,13 +382,11 @@ function applyMove(row, col, color) {
   if (isOwnEcho) {
     // 自己落子的服务端回显：点击时已播放过动画与音效，不再重复
     pendingMove = null;
+    moveRenderer.apply(row, col, color, { animate: false, sound: false });
   } else {
     // 对手落子：播放落子动画与音效
-    boardView.animateMove(row, col, color);
-    playDropSound(color);
+    moveRenderer.apply(row, col, color);
   }
-  boardView.setLastMove({ row, col });
-  boardView.render();
 }
 
 /** 落子被服务端拒绝时，撤销本地先行绘制的棋子 */
@@ -394,8 +394,7 @@ function rollbackPendingMove() {
   if (!pendingMove) return;
   board[pendingMove.row][pendingMove.col] = null;
   pendingMove = null;
-  boardView.setLastMove(null);
-  boardView.render();
+  moveRenderer.clearLast();
 }
 
 /** 本机档案用于匹配（仅发三个白名单字段，自定义头像不走协议） */
@@ -564,6 +563,6 @@ function activatePvpBoard() {
   if (roundTimeEl) roundTimeEl.hidden = true;
   countdownEl.title = '回合剩余时间';
   updateTurnLabel();
-  boardView.render();
+  moveRenderer.render();
 }
 window.Gomoku.activatePvpBoard = activatePvpBoard;

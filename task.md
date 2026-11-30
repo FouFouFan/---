@@ -96,7 +96,7 @@
 
 目标：PvP 与 AI 共用一套棋盘与结算，退出语义清晰。退出条件：五种结果原因均正确展示。
 
-- [ ] **T5-1 对局视图整合** ｜ 文件：`client/board-view.js`、`client/app.js` ｜ 依赖：M3、M4、T2-7 ｜ 验收：NFR-08；PvP/AI 共用棋盘、动画、音效、预览与输入锁；无重复绘制逻辑
+- [x] **T5-1 对局视图整合** ｜ 文件：`client/board-view.js`、`client/app.js` ｜ 依赖：M3、M4、T2-7 ｜ 验收：NFR-08；PvP/AI 共用棋盘、动画、音效、预览与输入锁；无重复绘制逻辑 ✅ 2026-11-30 新建 `client/move-renderer.js`（apply/clearLast/reset/setInput），把「最后落子标记 + 下落动画 + 音效 + 重绘 + 悬停/交互锁」收敛为唯一实现：app.js 的 handleMoveIntent/applyMove/rollbackPendingMove/syncBoardInteraction、ai-game.js 的 afterMove/updateTurn/开局清盘全部改走 moveRenderer，两侧不再各自调用 setLastMove/animateMove/render（回显用 animate:false 走单次 render，避免重复绘制）；index.html 在 app.js 前引入脚本；新增 test/move-renderer.test.js 5 用例覆盖调用顺序与回显分支；npm test 190/190 通过；浏览器实测 PvP（机器人执黑 (7,7) 中心落子+红圈、自己白方点 (7,5) 红圈跟随、机器人回 (0,0)，控制台无 TypeError）与 AI（落子后 300–700ms 应手、红圈随最新一手）视觉一致
 - [ ] **T5-2 对局头部玩家条** ｜ 文件：`client/board-view.js`、`client/style.css` ｜ 依赖：T5-1 ｜ 验收：双方头像/昵称/颜色、当前回合高亮、AI 思考态、倒计时
 - [ ] **T5-3 结算浮层** ｜ 文件：`client/result-view.js` ｜ 依赖：T5-1、T1-3 ｜ 验收：STAT-05、RULE-04；win/timeout/disconnect/resign/draw、null winner、战绩增量
 - [ ] **T5-4 退出与认输流程** ｜ 文件：`client/board-view.js`、`client/app.js` ｜ 依赖：T5-3、T4-4 ｜ 验收：PVP-11、NAV-03；确认文案、resign 等待结算、AI 退出不计战绩
