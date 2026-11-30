@@ -13,6 +13,8 @@
 
   var THINK_MIN = 300;
   var THINK_MAX = 700;
+  var EXIT_CONFIRM_TEXT = '退出将结束当前对局（不计战绩），确定退出吗？';
+  var LEAVE_CONFIRM_TEXT = '离开将结束当前对局（不计战绩），确定离开吗？';
 
   /** 解析执子偏好；auto 时用随机数分配（AI-01/09） */
   function resolveHumanColor(preferred, rng) {
@@ -51,6 +53,16 @@
     var playerBar = deps.playerBar || null;
     // 结算浮层（T5-3）：与 PvP 共用，由 index.html 注入
     var resultView = deps.resultView || null;
+    var confirmFn =
+      deps.confirm ||
+      function (msg) {
+        return typeof window !== 'undefined' ? window.confirm(msg) : false;
+      };
+    var exitToHome =
+      deps.onExit ||
+      function () {
+        if (typeof window !== 'undefined' && window.Gomoku.router) window.Gomoku.router.navigate('home');
+      };
 
     var state = null;
     var tickTimer = null;
@@ -63,6 +75,30 @@
       if (thinkTimer) clearTimeout(thinkTimer);
       tickTimer = null;
       thinkTimer = null;
+    }
+
+    /** 对局操作区（退出按钮）显隐，由 app.js 提供 */
+    function setActionsVisible(visible) {
+      if (typeof window !== 'undefined' && window.Gomoku.setGameActionsVisible) {
+        window.Gomoku.setGameActionsVisible(visible);
+      }
+    }
+
+    /** 中止当前对局：停止计时、结束状态，且不写入战绩（T5-4） */
+    function abortGame() {
+      if (!state) return;
+      state.finished = true;
+      state.thinking = false;
+      stopTimers();
+      setActionsVisible(false);
+    }
+
+    /** 退出按钮：确认后结束本局（不计战绩）并回首页 */
+    function requestExit() {
+      if (!state || state.finished) return;
+      if (!confirmFn(EXIT_CONFIRM_TEXT)) return;
+      abortGame();
+      exitToHome();
     }
 
     /** 刷新本局/回合用时（AI-08：只显示，不判负） */
@@ -125,6 +161,7 @@
 
       var outcome = reason === 'draw' ? 'draw' : winner === state.humanColor ? 'win' : 'lose';
       var stats = recordResult(winner, reason);
+      setActionsVisible(false);
 
       if (resultView) {
         resultView.show({
@@ -239,6 +276,16 @@
       if (resultView) resultView.hide();
       else els.resultOverlay.hidden = true;
       els.gameInfo.hidden = false;
+      setActionsVisible(true);
+      // NAV-03：人机对局中切换路由需二次确认，确认后结束本局且不记账
+      if (typeof window !== 'undefined' && window.Gomoku.router) {
+        window.Gomoku.router.setLeaveGuard(function () {
+          if (!state || state.finished) return true;
+          if (!confirmFn(LEAVE_CONFIRM_TEXT)) return false;
+          abortGame();
+          return true;
+        });
+      }
       updateTurn();
       renderClock();
       tickTimer = setInterval(renderClock, 500);
@@ -259,10 +306,18 @@
         };
         window.Gomoku.aiLaunch = null;
         start(config);
-        if (ctx && ctx.onCleanup) ctx.onCleanup(stopTimers);
+        if (ctx && ctx.onCleanup) {
+          ctx.onCleanup(function () {
+            stopTimers();
+            if (typeof window !== 'undefined' && window.Gomoku.router) {
+              window.Gomoku.router.setLeaveGuard(null);
+            }
+          });
+        }
       },
       start: start,
       stop: stopTimers,
+      requestExit: requestExit,
       getState: function () {
         return state;
       },

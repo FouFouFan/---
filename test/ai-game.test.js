@@ -264,3 +264,48 @@ test('随机执子在再来一局时重新随机（AI-09）', () => {
   assert.equal(next.aiColor, 'black');
   game.stop();
 });
+
+// ---------- 退出与认输（T5-4 / NAV-03） ----------
+
+test('退出对局：确认后结束本局且不计战绩，并回首页', () => {
+  const deps = makeDeps();
+  let exited = 0;
+  deps.confirm = () => true;
+  deps.onExit = () => { exited += 1; };
+  const game = AiGame.create(deps);
+  game.start({ difficulty: 'easy', preferredColor: 'black' });
+
+  game.requestExit();
+
+  assert.equal(game.getState().finished, true);
+  assert.equal(exited, 1);
+  assert.equal(deps.records.length, 0); // 不计战绩
+  game.stop();
+});
+
+test('退出对局：取消确认时继续对局', () => {
+  const deps = makeDeps();
+  let exited = 0;
+  deps.confirm = () => false;
+  deps.onExit = () => { exited += 1; };
+  const game = AiGame.create(deps);
+  game.start({ difficulty: 'easy', preferredColor: 'black' });
+
+  game.requestExit();
+
+  assert.equal(game.getState().finished, false);
+  assert.equal(exited, 0);
+  game.stop();
+});
+
+test('退出后不再执行待定的 AI 落子', async () => {
+  const deps = makeDeps();
+  deps.confirm = () => true;
+  deps.onExit = () => {};
+  const game = AiGame.create(deps);
+  const state = game.start({ difficulty: 'easy', preferredColor: 'white' }); // AI 执黑先行
+  game.requestExit();
+
+  await wait(400);
+  assert.equal(state.board.flat().filter(Boolean).length, 0);
+});

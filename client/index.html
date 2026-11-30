@@ -111,6 +111,10 @@
       </div>
     </section>
 
+    <div id="game-actions" class="game-actions" hidden>
+      <button id="exit-game" class="exit-game" type="button">退出对局</button>
+    </div>
+
     <section id="ai-page" class="ai-page" hidden></section>
 
     <section id="profile-page" class="profile-page" hidden></section>
@@ -159,6 +163,7 @@
           hero.hidden = view === 'profile';
           // 玩家条随对局显示：离开棋盘相关视图即隐藏
           if (!inBoard && window.Gomoku.playerBar) window.Gomoku.playerBar.hide();
+          if (!inBoard && window.Gomoku.setGameActionsVisible) window.Gomoku.setGameActionsVisible(false);
         }
         router.register('home', { mount: function () { show('home'); } });
         router.register('match', {

@@ -408,6 +408,46 @@ body {
   color: #a33b3b;
 }
 
+/* 对局操作区（T5-4）：退出对局 */
+.game-actions {
+  display: flex;
+  justify-content: center;
+  width: 620px;
+  max-width: 100%;
+}
+
+.game-actions[hidden] {
+  display: none;
+}
+
+.exit-game {
+  min-height: 40px;
+  padding: 8px 26px;
+  border: 1px solid rgba(140, 98, 48, 0.35);
+  border-radius: 999px;
+  background: rgba(255, 252, 242, 0.9);
+  color: #8a4a2c;
+  font-size: 13px;
+  letter-spacing: 0.1em;
+  cursor: pointer;
+}
+
+.exit-game:hover {
+  border-color: rgba(176, 58, 44, 0.4);
+  background: rgba(176, 58, 44, 0.1);
+  color: #a33b2c;
+}
+
+.exit-game:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.exit-game:focus-visible {
+  outline: 2px solid #b03a2e;
+  outline-offset: 3px;
+}
+
 /* 棋盘：深棕木质外框 + 内侧木面 */
 .board-area {
   position: relative;

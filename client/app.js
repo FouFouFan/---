@@ -34,6 +34,7 @@ let gameFinished = false; // 对局是否已结束
 let countdownTimer = null; // 倒计时刷新定时器
 let turnDeadline = null; // 当前回合截止时间（服务端下发）
 let searching = false; // 是否正在匹配队列中
+let resigning = false; // 是否已发送认输、等待服务端结算（T5-4 / PVP-11）
 let audioCtx = null; // 落子音效的 AudioContext（首次用户交互时初始化）
 
 // 棋盘视图（T2-7）：渲染、悬停、动画与点击上报均由其负责
@@ -80,7 +81,21 @@ const resultView = window.Gomoku.ResultView.create({
 });
 window.Gomoku.resultView = resultView;
 
-const LEAVE_CONFIRM_TEXT = '离开将结束当前对局，退出将断开连接并判负。确定继续吗？';
+// 对局操作区（T5-4）：退出对局入口，仅对局进行中显示
+const gameActionsEl = document.getElementById('game-actions');
+const exitGameBtn = document.getElementById('exit-game');
+
+function setGameActionsVisible(visible) {
+  if (gameActionsEl) gameActionsEl.hidden = !visible;
+  if (!visible && exitGameBtn) {
+    exitGameBtn.disabled = false;
+    exitGameBtn.textContent = '退出对局';
+  }
+}
+window.Gomoku.setGameActionsVisible = setGameActionsVisible;
+
+const LEAVE_CONFIRM_TEXT = '离开将结束当前对局，并视为认输（对手获胜）。确定继续吗？';
+const RESIGN_CONFIRM_TEXT = '退出将判负，对手直接获胜。确定退出吗？';
 const reduceMotionMedia = window.matchMedia('(prefers-reduced-motion: reduce)');
 const soundToggleEl = document.getElementById('sound-toggle');
 const soundStateEl = document.getElementById('sound-toggle-state');
@@ -297,11 +312,16 @@ function syncLeaveGuard() {
   if (router) router.setLeaveGuard(inGame && !gameFinished ? confirmLeaveGame : null);
 }
 
-/** 路由/后退确认：取消则留局；确认后按 5.6 降级为断线，由服务端判负。 */
+/** 路由/后退确认：确认后发送认输（PVP-11），由服务端广播结算，不直接断开连接。 */
 function confirmLeaveGame() {
   if (!inGame || gameFinished) return true;
   if (!window.confirm(LEAVE_CONFIRM_TEXT)) return false;
 
+  // 已在退出流程中则不重复发送；连接断开时仅本地结束
+  if (!resigning && socket && socket.readyState === WebSocket.OPEN) {
+    resigning = true;
+    sendMessage({ type: 'resign' });
+  }
   inGame = false;
   gameFinished = true;
   searching = false;
@@ -309,12 +329,10 @@ function confirmLeaveGame() {
   pendingMove = null;
   boardView.clearMotion();
   playerBar.hide();
+  setGameActionsVisible(false);
   stopCountdown();
   updateTurnLabel();
   syncLeaveGuard();
-
-  // resign 尚未由服务端交付；当前关闭连接，服务端按 disconnect 判负。
-  if (socket && socket.readyState === WebSocket.OPEN) socket.close();
   return true;
 }
 
@@ -361,6 +379,8 @@ function handleGameMessage(message) {
         },
       });
       playerBar.setTurn(null);
+      resigning = false;
+      setGameActionsVisible(true);
       countdownEl.textContent = '5:00';
       countdownEl.dataset.state = 'normal';
       for (const row of board) row.fill(null);
@@ -373,12 +393,14 @@ function handleGameMessage(message) {
       searching = true;
       opponentInfoEl.hidden = true; // 新一轮排队，隐藏上一局对手信息
       playerBar.hide();
+      setGameActionsVisible(false);
       matchView.showWaiting();
       break;
 
     case 'match_cancelled':
       searching = false;
       playerBar.hide();
+      setGameActionsVisible(false);
       matchView.hide();
       window.Gomoku.router.navigate('home');
       break;
@@ -410,7 +432,9 @@ function handleGameMessage(message) {
       gameFinished = true;
       inGame = false;
       currentTurn = null;
+      resigning = false;
       playerBar.setTurn(null);
+      setGameActionsVisible(false);
       stopCountdown();
       boardView.clearMotion();
       updateTurnLabel();
@@ -532,9 +556,14 @@ function showResultPanel(winner, reason) {
       mode: 'pvp',
       color: myColor,
       turns: countStones(),
-      result: outcome,
+      // StatsStore 的结果枚举是 win/loss/draw，ResultView 用的是 win/lose/draw
+      result: outcome === 'lose' ? 'loss' : outcome,
     });
   }
+
+  // 已离开棋盘视图（如路由确认退出）：只记账，不弹浮层
+  const router = window.Gomoku.router;
+  if (router && router.currentName() !== 'match') return;
 
   resultView.show({
     outcome,
@@ -557,6 +586,43 @@ function showResultPanel(winner, reason) {
 function hideResultPanel() {
   resultView.hide();
 }
+
+/**
+ * 联机退出对局（T5-4 / PVP-11）：确认后发送 resign，等待服务端 game_over 结算。
+ * 连接已断开时直接回到匹配入口，不计战绩。
+ */
+function requestResign() {
+  if (!inGame || gameFinished || resigning) return;
+  if (!window.confirm(RESIGN_CONFIRM_TEXT)) return;
+
+  if (!socket || socket.readyState !== WebSocket.OPEN) {
+    inGame = false;
+    gameFinished = true;
+    setGameActionsVisible(false);
+    matchView.showReady();
+    return;
+  }
+
+  resigning = true;
+  exitGameBtn.disabled = true;
+  exitGameBtn.textContent = '正在退出…';
+  // 立刻锁住棋盘，避免等待结算期间继续落子
+  currentTurn = null;
+  moveRenderer.setInput(false, myColor);
+  turnLabelEl.textContent = '等待结算…';
+  gameInfoEl.dataset.turn = '';
+  sendMessage({ type: 'resign' });
+}
+
+// 退出按钮：人机局交给 ai-game，联机局发送认输
+exitGameBtn.addEventListener('click', () => {
+  const router = window.Gomoku.router;
+  if (router && router.currentName() === 'game' && window.Gomoku.aiGame) {
+    window.Gomoku.aiGame.requestExit();
+    return;
+  }
+  requestResign();
+});
 
 function connect() {
   if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) {
@@ -590,6 +656,7 @@ function connect() {
     opponentInfoEl.hidden = true;
     if (inGame) playerBar.setTurn(null);
     else playerBar.hide();
+    setGameActionsVisible(false);
     if (!inGame) {
       matchView.showFailed('无法连接 ' + WS_URL + '，可重试连接；人机模式不受影响');
     }
