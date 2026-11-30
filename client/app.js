@@ -35,6 +35,7 @@ let countdownTimer = null; // 倒计时刷新定时器
 let turnDeadline = null; // 当前回合截止时间（服务端下发）
 let searching = false; // 是否正在匹配队列中
 let resigning = false; // 是否已发送认输、等待服务端结算（T5-4 / PVP-11）
+let disconnectTimer = null; // 断线兜底回首页计时器（T5-5 / PVP-06）
 let audioCtx = null; // 落子音效的 AudioContext（首次用户交互时初始化）
 
 // 棋盘视图（T2-7）：渲染、悬停、动画与点击上报均由其负责
@@ -96,6 +97,7 @@ window.Gomoku.setGameActionsVisible = setGameActionsVisible;
 
 const LEAVE_CONFIRM_TEXT = '离开将结束当前对局，并视为认输（对手获胜）。确定继续吗？';
 const RESIGN_CONFIRM_TEXT = '退出将判负，对手直接获胜。确定退出吗？';
+const DISCONNECT_FALLBACK_MS = 10000; // 断线后等待 game_over 的兜底时限（PVP-06）
 const reduceMotionMedia = window.matchMedia('(prefers-reduced-motion: reduce)');
 const soundToggleEl = document.getElementById('sound-toggle');
 const soundStateEl = document.getElementById('sound-toggle-state');
@@ -327,6 +329,7 @@ function confirmLeaveGame() {
   searching = false;
   currentTurn = null;
   pendingMove = null;
+  clearDisconnectFallback();
   boardView.clearMotion();
   playerBar.hide();
   setGameActionsVisible(false);
@@ -354,6 +357,7 @@ function handleGameMessage(message) {
       inGame = true;
       gameFinished = false;
       searching = false;
+      clearDisconnectFallback();
       myColor = message.color;
       currentRoomId = typeof message.roomId === 'string' ? message.roomId : null;
       currentTurn = null;
@@ -391,6 +395,7 @@ function handleGameMessage(message) {
 
     case 'match_waiting':
       searching = true;
+      clearDisconnectFallback();
       opponentInfoEl.hidden = true; // 新一轮排队，隐藏上一局对手信息
       playerBar.hide();
       setGameActionsVisible(false);
@@ -428,7 +433,15 @@ function handleGameMessage(message) {
       }
       break;
 
+    case 'opponent_disconnected':
+      // PVP-06：对方断线，先锁盘提示，等服务端 game_over；超时兜底回首页
+      if (!inGame || gameFinished) break;
+      lockBoardOnDisconnect('对手已断线，等待结算…');
+      armDisconnectFallback();
+      break;
+
     case 'game_over':
+      clearDisconnectFallback();
       gameFinished = true;
       inGame = false;
       currentTurn = null;
@@ -587,6 +600,45 @@ function hideResultPanel() {
   resultView.hide();
 }
 
+/** 清除断线兜底计时（收到结算或开始新会话时） */
+function clearDisconnectFallback() {
+  if (disconnectTimer) {
+    clearTimeout(disconnectTimer);
+    disconnectTimer = null;
+  }
+}
+
+/**
+ * PVP-06：断线后先锁盘提示，等待服务端 game_over；
+ * 10 秒内仍无结算则兜底回首页，避免停留在死局。
+ */
+function armDisconnectFallback() {
+  clearDisconnectFallback();
+  disconnectTimer = setTimeout(() => {
+    disconnectTimer = null;
+    inGame = false;
+    searching = false;
+    hideResultPanel();
+    playerBar.hide();
+    setGameActionsVisible(false);
+    syncLeaveGuard();
+    if (window.Gomoku.router) window.Gomoku.router.navigate('home');
+  }, DISCONNECT_FALLBACK_MS);
+}
+
+/** 断线时统一锁盘与提示 */
+function lockBoardOnDisconnect(tip) {
+  currentTurn = null;
+  pendingMove = null;
+  stopCountdown();
+  moveRenderer.setInput(false, myColor);
+  boardView.clearMotion();
+  turnLabelEl.textContent = tip;
+  gameInfoEl.dataset.turn = '';
+  playerBar.setTurn(null);
+  setGameActionsVisible(false);
+}
+
 /**
  * 联机退出对局（T5-4 / PVP-11）：确认后发送 resign，等待服务端 game_over 结算。
  * 连接已断开时直接回到匹配入口，不计战绩。
@@ -650,15 +702,23 @@ function connect() {
   ws.addEventListener('close', () => {
     if (socket !== ws) return;
     console.log('[ws] disconnected');
+    clearDisconnectFallback();
     socket = null;
     setStatus('已断开', 'offline');
     searching = false;
     opponentInfoEl.hidden = true;
-    if (inGame) playerBar.setTurn(null);
-    else playerBar.hide();
-    setGameActionsVisible(false);
-    if (!inGame) {
-      matchView.showFailed('无法连接 ' + WS_URL + '，可重试连接；人机模式不受影响');
+    if (inGame && !gameFinished) {
+      // PVP-06：本端断线，立即锁盘提示，10 秒内无结算则兜底回首页
+      gameFinished = true;
+      lockBoardOnDisconnect('连接中断，本局结束');
+      armDisconnectFallback();
+    } else {
+      if (inGame) playerBar.setTurn(null);
+      else playerBar.hide();
+      setGameActionsVisible(false);
+      if (!inGame) {
+        matchView.showFailed('无法连接 ' + WS_URL + '，可重试连接；人机模式不受影响');
+      }
     }
   });
 
