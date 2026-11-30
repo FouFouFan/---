@@ -4,7 +4,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { Board } = require('../server/board.js');
-const { applyMove, resign, checkWin, validateMove } = require('../server/game.js');
+const { applyMove, resign, checkWin, validateMove, startTurnTimer, TURN_DURATION_MS } = require('../server/game.js');
 
 function makeWs(id) {
   return {
@@ -148,4 +148,30 @@ test('和棋后落子被拒绝（game_over），且不重复结算', () => {
   assert.equal(rejected.reason, 'game_over');
   assert.equal(room.ends, 1);
   assert.equal(b.gameOver().length, 1);
+});
+
+// ---------- T5-6 v1 行为回归：5 分钟回合时限与超时判负 ----------
+
+test('回合时限为 5 分钟；超时判当前回合方负（RULE-02 / RULE-03）', async () => {
+  assert.equal(TURN_DURATION_MS, 5 * 60 * 1000);
+
+  const a = makeWs(1);
+  const b = makeWs(2);
+  const room = makeRoom(a, b);
+  clearTimeout(room.timer); // 换成可控的短时限
+
+  startTurnTimer(room, 30);
+  const started = a.sent.find((msg) => msg.type === 'turn_start');
+  assert.equal(started.color, 'black', '黑先');
+  assert.equal(started.remainingMs, 30);
+
+  await new Promise((resolve) => setTimeout(resolve, 100));
+
+  assert.equal(room.finished, true);
+  for (const ws of [a, b]) {
+    const over = ws.gameOver();
+    assert.equal(over.length, 1);
+    assert.equal(over[0].winner, 'white'); // 黑方超时，白方获胜
+    assert.equal(over[0].reason, 'timeout');
+  }
 });
