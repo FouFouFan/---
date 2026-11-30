@@ -651,6 +651,22 @@ body {
   color: #7a6349;
 }
 
+/* 结算战绩增量（T5-3 / STAT-05） */
+.result-stats {
+  margin: 0;
+  padding: 3px 12px;
+  border-radius: 999px;
+  background: rgba(140, 98, 48, 0.1);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: #6a4a26;
+  font-variant-numeric: tabular-nums;
+}
+
+.result-stats[hidden] {
+  display: none;
+}
+
 .result-button {
   padding: 9px 26px;
   border: none;

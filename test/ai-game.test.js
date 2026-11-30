@@ -37,12 +37,29 @@ function makeDeps(random) {
     resultMessage: el(), resultButton: el(), resultHomeButton: el(),
   };
   const records = [];
+  const stats = { wins: 0, losses: 0, draws: 0 };
+  const resultView = {
+    shown: [],
+    hidden: 0,
+    show(config) { resultView.shown.push(config); },
+    hide() { resultView.hidden += 1; },
+    isOpen() { return false; },
+  };
   return {
     boardView,
     elements,
     calls,
     records,
-    statsStore: { record(entry) { records.push(entry); } },
+    resultView,
+    statsStore: {
+      record(entry) {
+        records.push(entry);
+        if (entry.result === 'win') stats.wins += 1;
+        else if (entry.result === 'loss') stats.losses += 1;
+        else stats.draws += 1;
+        return Object.assign({}, stats);
+      },
+    },
     random: random || (() => 0),
     playSound() {},
     unlockAudio() {},
@@ -121,9 +138,11 @@ test('五连判胜并显示结果（AI-07）', () => {
 
   deps.boardView.handler({ row: 7, col: 7 });
   assert.equal(state.finished, true);
-  assert.equal(deps.elements.resultOverlay.hidden, false);
-  assert.equal(deps.elements.resultTitle.textContent, '你赢了');
-  assert.match(deps.elements.resultMessage.textContent, /本局用时/);
+  const shown = deps.resultView.shown.at(-1);
+  assert.equal(shown.outcome, 'win');
+  assert.equal(shown.mode, 'ai');
+  assert.match(shown.detail, /本局用时/);
+  assert.equal(shown.stats.wins, 1);
   assert.equal(deps.calls.interactive.at(-1), false);
   game.stop();
 });
@@ -143,7 +162,8 @@ test('满盘无五连判和棋（AI-07）', () => {
 
   assert.equal(state.finished, true);
   assert.equal(AI.boardIsFull(state.board), true);
-  assert.equal(deps.elements.resultTitle.textContent, '和棋');
+  assert.equal(deps.resultView.shown.at(-1).outcome, 'draw');
+  assert.equal(deps.resultView.shown.at(-1).reason, 'draw');
   game.stop();
 });
 
@@ -214,7 +234,7 @@ test('再来一局保留难度与执子，清空棋盘、计时与记账标记�
   const first = game.start({ difficulty: 'easy', preferredColor: 'black' });
   winAsHuman(deps, game, first);
 
-  deps.elements.resultButton.click();
+  deps.resultView.shown.at(-1).onPrimary();
   const next = game.getState();
   assert.notEqual(next, first);
   assert.equal(next.humanColor, 'black');
@@ -223,7 +243,7 @@ test('再来一局保留难度与执子，清空棋盘、计时与记账标记�
   assert.equal(next.recorded, false);
   assert.equal(next.finished, false);
   assert.notEqual(next.id, first.id);
-  assert.equal(deps.elements.resultOverlay.hidden, true);
+  assert.ok(deps.resultView.hidden > 0); // 新局开始时收起结算浮层
   assert.equal(deps.records.length, 1); // 新局未结束，不新增记录
   game.stop();
 });
@@ -237,7 +257,8 @@ test('随机执子在再来一局时重新随机（AI-09）', () => {
   const first = game.start({ difficulty: 'easy', preferredColor: 'auto' });
   assert.equal(first.humanColor, 'black');
 
-  deps.elements.resultButton.click();
+  winAsHuman(deps, game, first);
+  deps.resultView.shown.at(-1).onPrimary();
   const next = game.getState();
   assert.equal(next.humanColor, 'white'); // 重新随机为白
   assert.equal(next.aiColor, 'black');

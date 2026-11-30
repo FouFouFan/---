@@ -49,6 +49,8 @@
       deps.moveRenderer || MoveRenderer.create({ boardView: boardView, playSound: playSound });
     // 玩家条（T5-2）：与 PvP 共用同一实例，由 index.html 注入
     var playerBar = deps.playerBar || null;
+    // 结算浮层（T5-3）：与 PvP 共用，由 index.html 注入
+    var resultView = deps.resultView || null;
 
     var state = null;
     var tickTimer = null;
@@ -96,15 +98,15 @@
 
     /** 终局记账：仅调用一次，StatsStore 再按对局 ID 去重（AI-10 / STAT-02） */
     function recordResult(winner, reason) {
-      if (state.recorded) return;
+      if (state.recorded) return null;
       state.recorded = true;
-      if (!statsStore) return;
+      if (!statsStore) return null;
 
       var outcome = reason === 'draw' ? 'draw' : winner === state.humanColor ? 'win' : 'loss';
       var turns = state.board.reduce(function (total, row) {
         return total + row.filter(Boolean).length;
       }, 0);
-      statsStore.record({
+      return statsStore.record({
         id: state.id,
         mode: 'ai',
         result: outcome,
@@ -113,7 +115,7 @@
       });
     }
 
-    /** 终局：五连判胜、满盘判和（AI-07） */
+    /** 终局：五连判胜、满盘判和（AI-07）；结算展示统一走 ResultView（STAT-05） */
     function finish(winner, reason) {
       state.finished = true;
       state.thinking = false;
@@ -121,25 +123,26 @@
       updateTurn();
       renderClock();
 
-      var title;
-      var message;
-      if (reason === 'draw') {
-        title = '和棋';
-        message = '棋盘已满，双方未分胜负';
-      } else if (winner === state.humanColor) {
-        title = '你赢了';
-        message = '你率先连成五子，赢下本局';
-      } else {
-        title = '你输了';
-        message = 'AI 率先连成五子，你落败';
+      var outcome = reason === 'draw' ? 'draw' : winner === state.humanColor ? 'win' : 'lose';
+      var stats = recordResult(winner, reason);
+
+      if (resultView) {
+        resultView.show({
+          outcome: outcome,
+          reason: reason,
+          mode: 'ai',
+          stats: stats,
+          detail: '本局用时 ' + formatClock(Date.now() - state.startedAt),
+          primaryText: '再来一局',
+          secondaryText: '返回首页',
+          onPrimary: function () {
+            if (lastConfig) start(lastConfig);
+          },
+          onSecondary: function () {
+            window.Gomoku.router.navigate('home');
+          },
+        });
       }
-      els.resultTitle.textContent = title;
-      els.resultTitle.dataset.state = reason === 'draw' ? 'draw' : winner === state.humanColor ? 'win' : 'lose';
-      els.resultMessage.textContent = message + ' · 本局用时 ' + formatClock(Date.now() - state.startedAt);
-      els.resultButton.textContent = '再来一局';
-      if (els.resultHomeButton) els.resultHomeButton.hidden = false;
-      els.resultOverlay.hidden = false;
-      recordResult(winner, reason);
     }
 
     /** 检查终局；未结束则交换回合 */
@@ -233,7 +236,8 @@
         });
       }
       els.matchOverlay.hidden = true;
-      els.resultOverlay.hidden = true;
+      if (resultView) resultView.hide();
+      else els.resultOverlay.hidden = true;
       els.gameInfo.hidden = false;
       updateTurn();
       renderClock();
@@ -242,19 +246,6 @@
       // 人类执白时 AI 执黑先行
       if (state.turn === state.aiColor) scheduleAi();
       return state;
-    }
-
-    els.resultButton.addEventListener('click', function () {
-      els.resultOverlay.hidden = true;
-      // AI-09：再来一局保留设置；随机执子会重新随机，棋盘与计时清零
-      if (lastConfig) start(lastConfig);
-    });
-
-    if (els.resultHomeButton) {
-      els.resultHomeButton.addEventListener('click', function () {
-        els.resultOverlay.hidden = true;
-        window.Gomoku.router.navigate('home');
-      });
     }
 
     return {

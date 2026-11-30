@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-30T08:16:06.329Z",
+  "generatedAt": "2026-11-30T08:35:26.098Z",
   "node": "v26.13.1",
   "platform": "win32 x64",
   "note": "仅统计 AI.chooseMove 计算耗时，不含 300–700ms 思考反馈；时限按墙钟控制，CPU 降速时仍在同一时间预算内回退。",
@@ -16,23 +16,23 @@
   ],
   "easy": {
     "count": 12,
-    "avg": 0.38,
-    "p95": 0.74,
-    "max": 0.74
+    "avg": 0.36,
+    "p95": 0.84,
+    "max": 0.84
   },
   "normal": {
     "count": 12,
-    "avg": 2.59,
-    "p95": 7.95,
-    "max": 7.95
+    "avg": 2.64,
+    "p95": 7.73,
+    "max": 7.73
   },
   "hard": {
     "count": 12,
-    "avg": 63.49,
-    "p95": 197.67,
-    "max": 197.67
+    "avg": 71.72,
+    "p95": 221.76,
+    "max": 221.76
   },
-  "estimated6xHardMax": 1186.02,
+  "estimated6xHardMax": 1330.56,
   "cpuThrottling6x": {
     "method": "Chrome DevTools → Performance → CPU: 6x slowdown，再测量困难档单步耗时",
     "expected": "困难档单步 ≤1500ms，且思考期间 UI 锁定、结束后恢复输入",

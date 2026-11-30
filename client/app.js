@@ -27,6 +27,7 @@ const board = Array.from({ length: SIZE }, () => Array(SIZE).fill(null));
 let socket = null; // WebSocket 连接
 let inGame = false; // 是否已进入对局
 let myColor = null; // 自己执子颜色，由 match_success 下发
+let currentRoomId = null; // 当前房间号（战绩幂等键与展示用）
 let currentTurn = null; // 当前该谁落子，由 turn_start 下发
 let pendingMove = null; // 已发送但未确认的落子，用于被拒绝时回滚
 let gameFinished = false; // 对局是否已结束
@@ -67,6 +68,17 @@ const playerBar = window.Gomoku.PlayerBar.create({
   oppBadge: document.getElementById('player-opponent-badge'),
 });
 window.Gomoku.playerBar = playerBar;
+
+// 结算浮层（T5-3）：PvP 与人机共用；结果以服务端 game_over 为准（STAT-05）
+const resultView = window.Gomoku.ResultView.create({
+  overlay: resultOverlayEl,
+  title: resultTitleEl,
+  message: resultMessageEl,
+  stats: document.getElementById('result-stats'),
+  primaryBtn: resultButtonEl,
+  secondaryBtn: document.getElementById('result-home-button'),
+});
+window.Gomoku.resultView = resultView;
 
 const LEAVE_CONFIRM_TEXT = '离开将结束当前对局，退出将断开连接并判负。确定继续吗？';
 const reduceMotionMedia = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -325,6 +337,7 @@ function handleGameMessage(message) {
       gameFinished = false;
       searching = false;
       myColor = message.color;
+      currentRoomId = typeof message.roomId === 'string' ? message.roomId : null;
       currentTurn = null;
       pendingMove = null;
       stopCountdown();
@@ -495,44 +508,55 @@ function cancelMatch() {
   window.Gomoku.router.navigate('home');
 }
 
-/** 对局结束原因文案（按胜负区分） */
-const RESULT_REASON_TEXT = {
-  win: { won: '你率先连成五子，赢下本局', lost: '对手率先连成五子，你落败' },
-  timeout: { won: '对手超时未落子，你获胜', lost: '你超时未落子，判负' },
-  disconnect: { won: '对手断线，你获胜', lost: '你已断线，判负' },
-};
+/** 棋盘上现有棋子数，用于战绩回合数 */
+function countStones() {
+  let total = 0;
+  for (const row of board) {
+    for (const cell of row) {
+      if (cell) total += 1;
+    }
+  }
+  return total;
+}
 
-/** 显示对局结果弹窗，以服务端下发的 winner/reason 为准 */
+/**
+ * 显示对局结果弹窗（T5-3）：以服务端下发的 winner/reason 为准，
+ * 先按房间号幂等记账，再展示原因文案与战绩增量。
+ */
 function showResultPanel(winner, reason) {
-  const won = winner === myColor;
-  const text = RESULT_REASON_TEXT[reason] || {
-    won: '对局结束，你获胜',
-    lost: '对局结束，你落败',
-  };
+  const outcome = window.Gomoku.ResultView.outcomeOf(winner, reason, myColor);
+  let stats = null;
+  if (myColor) {
+    stats = window.Gomoku.StatsStore.record({
+      id: 'pvp-' + (currentRoomId || Date.now()),
+      mode: 'pvp',
+      color: myColor,
+      turns: countStones(),
+      result: outcome,
+    });
+  }
 
-  resultTitleEl.textContent = won ? '你赢了' : '你输了';
-  resultTitleEl.dataset.state = won ? 'win' : 'lose';
-  resultMessageEl.textContent = won ? text.won : text.lost;
-  resultButtonEl.textContent = '知道了'; // 人机结算会改为「再来一局」，联机恢复默认
-  const resultHomeBtn = document.getElementById('result-home-button');
-  if (resultHomeBtn) resultHomeBtn.hidden = true;
-  resultOverlayEl.hidden = false;
+  resultView.show({
+    outcome,
+    reason,
+    mode: 'pvp',
+    stats,
+    primaryText: '再来一局',
+    secondaryText: '返回首页',
+    onPrimary() {
+      // PvP 再来一局：回到匹配入口重新排队
+      matchView.showReady();
+    },
+    onSecondary() {
+      window.Gomoku.router.navigate('home');
+    },
+  });
 }
 
 /** 隐藏对局结果弹窗 */
 function hideResultPanel() {
-  resultOverlayEl.hidden = true;
+  resultView.hide();
 }
-
-resultButtonEl.addEventListener('click', () => {
-  // 人机对局的结果浮层由 ai-game.js 自行处理（T3-6）
-  if (window.Gomoku.router && window.Gomoku.router.currentName() === 'game') return;
-  hideResultPanel();
-  if (!inGame) {
-    // 对局已结束：回到匹配入口，便于直接开始下一局
-    matchView.showReady();
-  }
-});
 
 function connect() {
   if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) {

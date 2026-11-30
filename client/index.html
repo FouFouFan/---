@@ -102,6 +102,7 @@
         <div class="result-panel">
           <h2 id="result-title" class="result-title">对局结束</h2>
           <p id="result-message" class="result-message"></p>
+          <p id="result-stats" class="result-stats" hidden></p>
           <div class="result-actions">
             <button id="result-button" class="result-button" type="button">知道了</button>
             <button id="result-home-button" class="result-home" type="button" hidden>回首页</button>
@@ -131,6 +132,7 @@
   <script src="match-view.js"></script>
   <script src="move-renderer.js"></script>
   <script src="player-bar.js"></script>
+  <script src="result-view.js"></script>
   <script src="app.js"></script>
   <script src="ai-game.js"></script>
   <script>
@@ -178,6 +180,7 @@
         var aiGame = window.Gomoku.AiGame.create({
           boardView: window.Gomoku.boardView,
           playerBar: window.Gomoku.playerBar,
+          resultView: window.Gomoku.resultView,
           playSound: window.Gomoku.playDropSound,
           unlockAudio: window.Gomoku.ensureAudioCtx,
           elements: {
