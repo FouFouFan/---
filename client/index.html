@@ -52,6 +52,26 @@
       <p class="home-version">枫间五子棋 v2.0</p>
     </section>
 
+    <div id="players-bar" class="players-bar" role="group" aria-label="对局双方" hidden>
+      <div id="player-self" class="player-card" data-color="" data-active="false">
+        <span id="player-self-avatar" class="player-avatar" aria-hidden="true"></span>
+        <span class="player-text">
+          <span id="player-self-name" class="player-name">我</span>
+          <span id="player-self-color" class="player-color"></span>
+        </span>
+        <span id="player-self-badge" class="player-badge" hidden>落子中</span>
+      </div>
+      <span class="players-vs" aria-hidden="true">VS</span>
+      <div id="player-opponent" class="player-card player-card-opp" data-color="" data-active="false">
+        <span id="player-opponent-badge" class="player-badge" hidden>落子中</span>
+        <span class="player-text">
+          <span id="player-opponent-name" class="player-name">对手</span>
+          <span id="player-opponent-color" class="player-color"></span>
+        </span>
+        <span id="player-opponent-avatar" class="player-avatar" aria-hidden="true"></span>
+      </div>
+    </div>
+
     <div id="game-info" class="game-info" data-turn="" hidden>
       <span class="turn-dot" aria-hidden="true"></span>
       <span id="turn-label" class="turn-label">等待开局…</span>
@@ -110,6 +130,7 @@
   <script src="ai-view.js"></script>
   <script src="match-view.js"></script>
   <script src="move-renderer.js"></script>
+  <script src="player-bar.js"></script>
   <script src="app.js"></script>
   <script src="ai-game.js"></script>
   <script>
@@ -134,11 +155,14 @@
           boardArea.style.display = inBoard ? '' : 'none';
           gameInfo.hidden = !inBoard;
           hero.hidden = view === 'profile';
+          // 玩家条随对局显示：离开棋盘相关视图即隐藏
+          if (!inBoard && window.Gomoku.playerBar) window.Gomoku.playerBar.hide();
         }
         router.register('home', { mount: function () { show('home'); } });
         router.register('match', {
           mount: function () {
             show('match');
+            if (window.Gomoku.playerBar) window.Gomoku.playerBar.hide();
             if (window.Gomoku.activatePvpBoard) window.Gomoku.activatePvpBoard();
           },
         });
@@ -153,6 +177,7 @@
         // 人机对局控制（T3-6）：复用棋盘视图与结果浮层，不依赖 WebSocket
         var aiGame = window.Gomoku.AiGame.create({
           boardView: window.Gomoku.boardView,
+          playerBar: window.Gomoku.playerBar,
           playSound: window.Gomoku.playDropSound,
           unlockAudio: window.Gomoku.ensureAudioCtx,
           elements: {

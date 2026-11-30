@@ -52,6 +52,22 @@ const moveRenderer = window.Gomoku.MoveRenderer.create({
   playSound: playDropSound,
 });
 
+// 对局头部玩家条（T5-2）：PvP 与人机共用同一实例
+const playerBar = window.Gomoku.PlayerBar.create({
+  root: document.getElementById('players-bar'),
+  selfCard: document.getElementById('player-self'),
+  selfAvatar: document.getElementById('player-self-avatar'),
+  selfName: document.getElementById('player-self-name'),
+  selfColor: document.getElementById('player-self-color'),
+  selfBadge: document.getElementById('player-self-badge'),
+  oppCard: document.getElementById('player-opponent'),
+  oppAvatar: document.getElementById('player-opponent-avatar'),
+  oppName: document.getElementById('player-opponent-name'),
+  oppColor: document.getElementById('player-opponent-color'),
+  oppBadge: document.getElementById('player-opponent-badge'),
+});
+window.Gomoku.playerBar = playerBar;
+
 const LEAVE_CONFIRM_TEXT = '离开将结束当前对局，退出将断开连接并判负。确定继续吗？';
 const reduceMotionMedia = window.matchMedia('(prefers-reduced-motion: reduce)');
 const soundToggleEl = document.getElementById('sound-toggle');
@@ -280,6 +296,7 @@ function confirmLeaveGame() {
   currentTurn = null;
   pendingMove = null;
   boardView.clearMotion();
+  playerBar.hide();
   stopCountdown();
   updateTurnLabel();
   syncLeaveGuard();
@@ -315,6 +332,22 @@ function handleGameMessage(message) {
       hideResultPanel();
       gameInfoEl.hidden = false;
       renderOpponent(message.opponent, message.roomId);
+      // 玩家条：左己方（含自定义头像）、右对手，颜色互补
+      const selfProfile = window.Gomoku.ProfileStore.get();
+      const opponentInfo = message.opponent && typeof message.opponent === 'object' ? message.opponent : {};
+      playerBar.show({
+        self: {
+          nickname: selfProfile.nickname,
+          avatarId: selfProfile.avatarId,
+          avatarDataUrl: selfProfile.avatarDataUrl,
+          color: message.color,
+        },
+        opponent: {
+          nickname: typeof opponentInfo.nickname === 'string' ? opponentInfo.nickname : '对手',
+          avatarId: typeof opponentInfo.avatarId === 'string' ? opponentInfo.avatarId : 'maple',
+        },
+      });
+      playerBar.setTurn(null);
       countdownEl.textContent = '5:00';
       countdownEl.dataset.state = 'normal';
       for (const row of board) row.fill(null);
@@ -326,17 +359,20 @@ function handleGameMessage(message) {
     case 'match_waiting':
       searching = true;
       opponentInfoEl.hidden = true; // 新一轮排队，隐藏上一局对手信息
+      playerBar.hide();
       matchView.showWaiting();
       break;
 
     case 'match_cancelled':
       searching = false;
+      playerBar.hide();
       matchView.hide();
       window.Gomoku.router.navigate('home');
       break;
 
     case 'turn_start': {
       currentTurn = message.color;
+      playerBar.setTurn(message.color);
       const deadline =
         typeof message.deadline === 'number' ? message.deadline : Date.now() + (message.remainingMs || 0);
       startCountdown(deadline);
@@ -361,6 +397,7 @@ function handleGameMessage(message) {
       gameFinished = true;
       inGame = false;
       currentTurn = null;
+      playerBar.setTurn(null);
       stopCountdown();
       boardView.clearMotion();
       updateTurnLabel();
@@ -527,6 +564,8 @@ function connect() {
     setStatus('已断开', 'offline');
     searching = false;
     opponentInfoEl.hidden = true;
+    if (inGame) playerBar.setTurn(null);
+    else playerBar.hide();
     if (!inGame) {
       matchView.showFailed('无法连接 ' + WS_URL + '，可重试连接；人机模式不受影响');
     }

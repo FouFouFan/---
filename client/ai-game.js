@@ -47,6 +47,8 @@
     // 落子视觉层（T5-1）：与 PvP 共用同一套落子标记、动画、音效与输入锁
     var moveRenderer =
       deps.moveRenderer || MoveRenderer.create({ boardView: boardView, playSound: playSound });
+    // 玩家条（T5-2）：与 PvP 共用同一实例，由 index.html 注入
+    var playerBar = deps.playerBar || null;
 
     var state = null;
     var tickTimer = null;
@@ -84,6 +86,12 @@
       // AI-06：AI 回合与思考期间锁定输入；仅人类回合可落子与悬停
       var humanTurn = !state.finished && !state.thinking && state.turn === state.humanColor;
       moveRenderer.setInput(humanTurn, state.humanColor);
+      // T5-2：当前回合高亮；AI 回合显示「思考中…」
+      if (playerBar) {
+        playerBar.setTurn(state.finished ? null : state.turn, {
+          thinking: state.thinking && state.turn === state.aiColor,
+        });
+      }
     }
 
     /** 终局记账：仅调用一次，StatsStore 再按对局 ID 去重（AI-10 / STAT-02） */
@@ -210,6 +218,20 @@
       boardView.setBoard(state.board);
       moveRenderer.reset();
       boardView.onMove(onHumanMove);
+      // 玩家条：左己方（本机档案）、右 AI
+      if (playerBar) {
+        var profile =
+          typeof window !== 'undefined' && window.Gomoku.ProfileStore ? window.Gomoku.ProfileStore.get() : null;
+        playerBar.show({
+          self: {
+            nickname: profile && profile.nickname ? profile.nickname : '我',
+            avatarId: profile && profile.avatarId ? profile.avatarId : 'maple',
+            avatarDataUrl: profile ? profile.avatarDataUrl : null,
+            color: humanColor,
+          },
+          opponent: { nickname: '枫间 AI', avatarId: 'maple' },
+        });
+      }
       els.matchOverlay.hidden = true;
       els.resultOverlay.hidden = true;
       els.gameInfo.hidden = false;
