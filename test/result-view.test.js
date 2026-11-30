@@ -54,6 +54,14 @@ test('titleOf 与 statsLine：标题状态色、模式战绩文案', () => {
   assert.equal(ResultView.titleOf('draw'), '和棋');
   assert.equal(ResultView.statsLine('pvp', { wins: 3, losses: 1, draws: 2 }), '联机战绩 3 胜 1 负 2 和');
   assert.equal(ResultView.statsLine('ai', { wins: 18, losses: 10, draws: 2 }), '人机战绩 18 胜 10 负 2 和');
+  // STAT-01：有分模式计数时优先取对应模式
+  assert.equal(
+    ResultView.statsLine('pvp', {
+      wins: 9, losses: 9, draws: 9,
+      modes: { pvp: { wins: 1, losses: 0, draws: 0 }, ai: { wins: 8, losses: 9, draws: 9 } },
+    }),
+    '联机战绩 1 胜 0 负 0 和'
+  );
   assert.equal(ResultView.statsLine('pvp', null), '');
   assert.equal(ResultView.statsLine('other', { wins: 1 }), '');
 });

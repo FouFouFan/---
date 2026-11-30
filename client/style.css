@@ -928,6 +928,50 @@ body {
   color: #4a2f14;
 }
 
+/* 战绩分段切换（T1-3 / STAT-01：双人 / 人机） */
+.pf-stats-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.pf-stats-head .pf-card-title {
+  margin: 0;
+}
+
+.pf-seg {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 999px;
+  background: rgba(140, 98, 48, 0.12);
+}
+
+.pf-seg-btn {
+  min-height: 30px;
+  padding: 4px 14px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: #6a4a26;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+}
+
+.pf-seg-btn[aria-pressed="true"] {
+  background: #fdf8ec;
+  color: #4a2f14;
+  font-weight: 600;
+  box-shadow: 0 1px 4px rgba(120, 80, 35, 0.2);
+}
+
+.pf-seg-btn:focus-visible {
+  outline: 2px solid #b03a2e;
+  outline-offset: 2px;
+}
+
 /* 档案卡片 */
 .pf-profile {
   display: flex;

@@ -46,7 +46,9 @@ test('get() 无战绩时返回默认值（全 0）', () => {
   assert.equal(s.currentStreak, 0);
   assert.equal(s.longestStreak, 0);
   assert.deepEqual(s.history, []);
-  assert.equal(s.schemaVersion, 1);
+  assert.equal(s.schemaVersion, 2);
+  assert.deepEqual(s.modes.pvp, { wins: 0, losses: 0, draws: 0, currentStreak: 0, longestStreak: 0 });
+  assert.deepEqual(s.modes.ai, { wins: 0, losses: 0, draws: 0, currentStreak: 0, longestStreak: 0 });
 });
 
 // ---------- STAT-03 胜负和统计 ----------
@@ -194,4 +196,65 @@ test('reset 清空所有战绩', () => {
   assert.equal(s.currentStreak, 0);
   assert.equal(s.longestStreak, 0);
   assert.equal(s.history.length, 0);
+});
+
+// ---------- STAT-01 分模式统计 ----------
+
+test('分模式计数：PvP 与 AI 各自累计，全局仍为合计', () => {
+  const { StatsStore } = reloadModules();
+  StatsStore.record({ id: 'p1', mode: 'pvp', result: 'win', color: 'black', turns: 10 });
+  StatsStore.record({ id: 'a1', mode: 'ai', result: 'loss', color: 'white', turns: 20 });
+  StatsStore.record({ id: 'a2', mode: 'ai', result: 'win', color: 'black', turns: 30 });
+  const s = StatsStore.get();
+
+  assert.equal(s.modes.pvp.wins, 1);
+  assert.equal(s.modes.pvp.losses, 0);
+  assert.equal(s.modes.ai.wins, 1);
+  assert.equal(s.modes.ai.losses, 1);
+  assert.equal(s.wins, 2);
+  assert.equal(s.losses, 1);
+});
+
+test('分模式连胜：各模式独立累计与中断', () => {
+  const { StatsStore } = reloadModules();
+  StatsStore.record({ id: 'a1', mode: 'ai', result: 'win', color: 'black', turns: 10 });
+  StatsStore.record({ id: 'a2', mode: 'ai', result: 'win', color: 'black', turns: 12 });
+  StatsStore.record({ id: 'p1', mode: 'pvp', result: 'loss', color: 'white', turns: 20 });
+  const s = StatsStore.get();
+
+  assert.equal(s.modes.ai.currentStreak, 2);
+  assert.equal(s.modes.ai.longestStreak, 2);
+  assert.equal(s.modes.pvp.currentStreak, 0);
+  assert.equal(s.currentStreak, 0); // 全局连胜被最近一局 pvp 负中断
+});
+
+test('v1 数据迁移：由 history 还原分模式计数并升级 schemaVersion', () => {
+  const { Store, StatsStore } = reloadModules();
+  Store.set('gomoku.stats.v1', {
+    schemaVersion: 1,
+    wins: 2,
+    losses: 1,
+    draws: 0,
+    currentStreak: 0,
+    longestStreak: 0,
+    history: [
+      { id: 'a1', mode: 'ai', result: 'win', color: 'black', turns: 10, endedAt: 3 },
+      { id: 'p1', mode: 'pvp', result: 'loss', color: 'white', turns: 20, endedAt: 2 },
+      { id: 'a0', mode: 'ai', result: 'win', color: 'black', turns: 30, endedAt: 1 },
+    ],
+  });
+
+  const s = StatsStore.get();
+  assert.equal(s.schemaVersion, 2);
+  assert.equal(s.modes.ai.wins, 2);
+  assert.equal(s.modes.ai.losses, 0);
+  assert.equal(s.modes.pvp.wins, 0);
+  assert.equal(s.modes.pvp.losses, 1);
+  assert.equal(s.wins, 2); // 全局计数保持原值
+  assert.equal(s.losses, 1);
+  assert.equal(s.modes.ai.currentStreak, 2);
+
+  const raw = Store.get('gomoku.stats.v1', null);
+  assert.ok(raw && raw.modes && raw.modes.pvp, '迁移结果应落盘');
+  assert.equal(raw.schemaVersion, 2);
 });

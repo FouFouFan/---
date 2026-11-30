@@ -44,14 +44,15 @@
     return outcome === 'win' ? '对局结束，你获胜' : '对局结束，你落败';
   }
 
-  /** 战绩增量行：`人机战绩 18 胜 10 负 2 和` */
+  /** 战绩增量行：`人机战绩 18 胜 10 负 2 和`；优先取分模式计数（STAT-01） */
   function statsLine(mode, stats) {
     if (!stats || typeof stats !== 'object') return '';
     var label = MODE_LABEL[mode];
     if (!label) return '';
-    var wins = Number(stats.wins) || 0;
-    var losses = Number(stats.losses) || 0;
-    var draws = Number(stats.draws) || 0;
+    var source = stats.modes && stats.modes[mode] ? stats.modes[mode] : stats;
+    var wins = Number(source.wins) || 0;
+    var losses = Number(source.losses) || 0;
+    var draws = Number(source.draws) || 0;
     return label + ' ' + wins + ' 胜 ' + losses + ' 负 ' + draws + ' 和';
   }
 

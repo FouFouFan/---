@@ -12,11 +12,16 @@
   'use strict';
 
   var STATS_KEY = 'gomoku.stats.v1';
-  var SCHEMA_VERSION = 1;
+  var SCHEMA_VERSION = 2;
   var HISTORY_LIMIT = 20;
   var VALID_RESULTS = ['win', 'loss', 'draw'];
   var VALID_MODES = ['pvp', 'ai'];
   var VALID_COLORS = ['black', 'white'];
+
+  /** 单模式计数（STAT-01：PvP / AI 各自统计） */
+  function createModeStats() {
+    return { wins: 0, losses: 0, draws: 0, currentStreak: 0, longestStreak: 0 };
+  }
 
   function createDefaultStats() {
     return {
@@ -26,8 +31,64 @@
       draws: 0,
       currentStreak: 0,
       longestStreak: 0,
+      modes: { pvp: createModeStats(), ai: createModeStats() },
       history: [],
     };
+  }
+
+  /** 对一组计数应用一局结果（胜累加连胜、负和中断） */
+  function applyOutcome(target, outcome) {
+    if (outcome === 'win') {
+      target.wins += 1;
+      target.currentStreak += 1;
+      if (target.currentStreak > target.longestStreak) target.longestStreak = target.currentStreak;
+    } else if (outcome === 'loss') {
+      target.losses += 1;
+      target.currentStreak = 0;
+    } else {
+      target.draws += 1;
+      target.currentStreak = 0;
+    }
+  }
+
+  /**
+   * 补齐分模式计数（v1 → v2 迁移）。
+   * 旧数据只有全局计数，用 history（最多 20 条）按时间正序重放还原各模式；
+   * history 之外更早的对局无法区分模式，仅保留在全局计数中。
+   */
+  function ensureModes(stats) {
+    var migrated = false;
+    if (!stats.modes || typeof stats.modes !== 'object') {
+      var modes = { pvp: createModeStats(), ai: createModeStats() };
+      var entries = Array.isArray(stats.history) ? stats.history.slice().reverse() : [];
+      for (var i = 0; i < entries.length; i += 1) {
+        var entry = entries[i];
+        if (!entry || VALID_MODES.indexOf(entry.mode) === -1) continue;
+        if (VALID_RESULTS.indexOf(entry.result) === -1) continue;
+        applyOutcome(modes[entry.mode], entry.result);
+      }
+      stats.modes = modes;
+      migrated = true;
+    }
+    if (stats.schemaVersion !== SCHEMA_VERSION) {
+      stats.schemaVersion = SCHEMA_VERSION;
+      migrated = true;
+    }
+    for (var m = 0; m < VALID_MODES.length; m += 1) {
+      var key = VALID_MODES[m];
+      if (!stats.modes[key] || typeof stats.modes[key] !== 'object') {
+        stats.modes[key] = createModeStats();
+        migrated = true;
+        continue;
+      }
+      var target = stats.modes[key];
+      target.wins = target.wins || 0;
+      target.losses = target.losses || 0;
+      target.draws = target.draws || 0;
+      target.currentStreak = target.currentStreak || 0;
+      target.longestStreak = target.longestStreak || 0;
+    }
+    return migrated;
   }
 
   /** games 恒等于 wins + losses + draws */
@@ -48,6 +109,8 @@
     stats.currentStreak = stats.currentStreak || 0;
     stats.longestStreak = stats.longestStreak || 0;
     if (!Array.isArray(stats.history)) stats.history = [];
+    // STAT-01：补齐/迁移分模式计数
+    if (ensureModes(stats)) Store.set(STATS_KEY, stats);
     return stats;
   }
 
@@ -87,21 +150,9 @@
       }
     }
 
-    // 更新计数（STAT-03）
-    if (outcome === 'win') {
-      stats.wins += 1;
-      stats.currentStreak += 1;
-      if (stats.currentStreak > stats.longestStreak) {
-        stats.longestStreak = stats.currentStreak;
-      }
-    } else if (outcome === 'loss') {
-      stats.losses += 1;
-      stats.currentStreak = 0;
-    } else {
-      // draw：和棋中断连胜（spec 4.1 细则）
-      stats.draws += 1;
-      stats.currentStreak = 0;
-    }
+    // 更新计数（STAT-03）与分模式计数（STAT-01）
+    applyOutcome(stats, outcome);
+    applyOutcome(stats.modes[mode], outcome);
 
     // history 环形 20 条（STAT-05）
     stats.history.unshift({

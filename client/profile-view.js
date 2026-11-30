@@ -26,6 +26,15 @@
   var editing = false;
   var draft = null;       // { nickname, avatarId }
   var dirtyGuard = null;  // beforeunload 未保存守卫
+  var statsMode = 'pvp';  // 战绩分段：双人 / 人机（STAT-01）
+  /** 取当前分段的计数；旧数据缺分模式字段时退回全局 */
+  function pickModeStats(stats) {
+    if (stats && stats.modes && stats.modes[statsMode]) return stats.modes[statsMode];
+    return {
+      wins: stats.wins, losses: stats.losses, draws: stats.draws,
+      currentStreak: stats.currentStreak, longestStreak: stats.longestStreak,
+    };
+  }
   /** Unicode 码点长度（emoji 记 1 个） */
   function cpLength(text) {
     return Array.from(String(text == null ? '' : text)).length;
@@ -102,21 +111,30 @@
   }
   /** 战绩 / 最近对局 / 危险区 / 账号卡片 */
   function buildStatsCards(stats) {
-    var games = stats.wins + stats.losses + stats.draws;
-    var winRate = calcWinRate(stats.wins, games);
+    var mode = pickModeStats(stats);
+    var games = mode.wins + mode.losses + mode.draws;
+    var winRate = calcWinRate(mode.wins, games);
     var historyHtml = stats.history.length === 0
       ? '<li class="hist-empty">还没有对局记录</li>'
       : stats.history.map(renderHistoryItem).join('');
 
     return '<div class="pf-card pf-stats">' +
-        '<h3 class="pf-card-title">战绩</h3>' +
+        '<div class="pf-stats-head">' +
+          '<h3 class="pf-card-title">战绩</h3>' +
+          '<div class="pf-seg" role="group" aria-label="战绩分段">' +
+            '<button type="button" class="pf-seg-btn" data-mode="pvp" aria-pressed="' +
+              (statsMode === 'pvp') + '">双人</button>' +
+            '<button type="button" class="pf-seg-btn" data-mode="ai" aria-pressed="' +
+              (statsMode === 'ai') + '">人机</button>' +
+          '</div>' +
+        '</div>' +
         '<div class="pf-stat-grid">' +
-          '<div class="pf-stat"><span class="pf-stat-num">' + stats.wins + '</span><span class="pf-stat-label">胜</span></div>' +
-          '<div class="pf-stat"><span class="pf-stat-num">' + stats.losses + '</span><span class="pf-stat-label">负</span></div>' +
-          '<div class="pf-stat"><span class="pf-stat-num">' + stats.draws + '</span><span class="pf-stat-label">和</span></div>' +
+          '<div class="pf-stat"><span class="pf-stat-num">' + mode.wins + '</span><span class="pf-stat-label">胜</span></div>' +
+          '<div class="pf-stat"><span class="pf-stat-num">' + mode.losses + '</span><span class="pf-stat-label">负</span></div>' +
+          '<div class="pf-stat"><span class="pf-stat-num">' + mode.draws + '</span><span class="pf-stat-label">和</span></div>' +
           '<div class="pf-stat"><span class="pf-stat-num">' + winRate + '</span><span class="pf-stat-label">胜率</span></div>' +
-          '<div class="pf-stat"><span class="pf-stat-num">' + stats.currentStreak + '</span><span class="pf-stat-label">当前连胜</span></div>' +
-          '<div class="pf-stat"><span class="pf-stat-num">' + stats.longestStreak + '</span><span class="pf-stat-label">最高连胜</span></div>' +
+          '<div class="pf-stat"><span class="pf-stat-num">' + mode.currentStreak + '</span><span class="pf-stat-label">当前连胜</span></div>' +
+          '<div class="pf-stat"><span class="pf-stat-num">' + mode.longestStreak + '</span><span class="pf-stat-label">最高连胜</span></div>' +
         '</div>' +
       '</div>' +
 
@@ -168,6 +186,17 @@
         handleReset(rootEl);
       });
     }
+
+    // 战绩分段切换（STAT-01）：切换后重渲染，刷新数字与选中态
+    var segBtns = rootEl.querySelectorAll('.pf-seg-btn');
+    Array.prototype.forEach.call(segBtns, function (btn) {
+      btn.addEventListener('click', function () {
+        var next = btn.dataset.mode === 'ai' ? 'ai' : 'pvp';
+        if (next === statsMode) return;
+        statsMode = next;
+        render(rootEl, window.Gomoku.ProfileStore.get(), window.Gomoku.StatsStore.get());
+      });
+    });
   }
   /** 复制 ID 到剪贴板，成功后 toast 提示（PROF-03） */
   function copyToClipboard(text, btn) {
